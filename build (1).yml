@@ -1,0 +1,54 @@
+name: Build Windows game
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create app files
+        shell: bash
+        run: |
+          mkdir app
+          cp index.html app/
+          cat > app/package.json <<'END'
+          {
+            "name": "lanternroot",
+            "productName": "Lanternroot",
+            "version": "1.0.0",
+            "description": "Lanternroot",
+            "author": "Lanternroot",
+            "main": "main.js",
+            "devDependencies": { "electron": "^41.0.0", "electron-builder": "^26.0.0" },
+            "build": {
+              "appId": "com.lanternroot.game",
+              "files": ["index.html", "main.js", "package.json"],
+              "win": { "target": "dir" }
+            }
+          }
+          END
+          cat > app/main.js <<'END'
+          const { app, BrowserWindow, Menu } = require('electron');
+          app.whenReady().then(() => {
+            Menu.setApplicationMenu(null);
+            const win = new BrowserWindow({ width: 1280, height: 720, fullscreen: true, backgroundColor: '#000' });
+            // hide the touch controls on PC
+            win.webContents.on('dom-ready', () => win.webContents.insertCSS('.p,#joy,#stick{display:none!important}'));
+            win.webContents.on('before-input-event', (e, i) => {
+              if (i.type === 'keyDown' && i.key === 'F11') win.setFullScreen(!win.isFullScreen());
+            });
+            win.loadFile('index.html');
+          });
+          app.on('window-all-closed', () => app.quit());
+          END
+      - name: Build
+        working-directory: app
+        run: |
+          npm install
+          npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lanternroot-Windows
+          path: app/dist/win-unpacked
